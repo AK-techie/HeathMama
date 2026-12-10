@@ -1,12 +1,51 @@
 import 'package:flutter/material.dart';
 
-class HomeScreen extends StatelessWidget {
+class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
+
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  int selectedIndex = 0;
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.white,
+
+      bottomNavigationBar: BottomNavigationBar(
+  currentIndex: selectedIndex,
+  selectedItemColor: Colors.teal,
+  unselectedItemColor: Colors.grey,
+  type: BottomNavigationBarType.fixed,
+
+  onTap: (index) {
+    setState(() {
+      selectedIndex = index;
+    });
+  },
+
+  items: const [
+    BottomNavigationBarItem(
+      icon: Icon(Icons.home),
+      label: 'Home',
+    ),
+    BottomNavigationBarItem(
+      icon: Icon(Icons.medical_services),
+      label: 'Records',
+    ),
+    BottomNavigationBarItem(
+      icon: Icon(Icons.calendar_today),
+      label: 'Appointments',
+    ),
+    BottomNavigationBarItem(
+      icon: Icon(Icons.person),
+      label: 'Profile',
+    ),
+  ],
+),
 
       appBar: AppBar(
         title: const Text('HeathMama'),
@@ -15,7 +54,15 @@ class HomeScreen extends StatelessWidget {
         automaticallyImplyLeading: false,
       ),
 
-      body: Padding(
+      body: selectedIndex != 0
+    ? Center(
+        child: Text(
+          ['Home', 'Health Records', 'Appointments', 'My Profile']
+              [selectedIndex],
+          style: const TextStyle(fontSize: 24),
+        ),
+      ) 
+      :Padding(
         padding: const EdgeInsets.all(20),
 
         child: Column(
