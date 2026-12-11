@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-
+import 'records_screen.dart';
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
 
@@ -55,6 +55,8 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
 
       body: selectedIndex != 0
+      ? const RecordsScreen()
+    : selectedIndex != 0
     ? Center(
         child: Text(
           ['Home', 'Health Records', 'Appointments', 'My Profile']
