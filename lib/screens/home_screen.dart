@@ -57,13 +57,23 @@ class _HomeScreenState extends State<HomeScreen> {
 
       body: selectedIndex != 0
       ? RecordsScreen(
-    records: records,
-    onAdd: (record) {
-      setState(() {
-        records.add(record);
-      });
-    },
-  )
+          records: records,
+          onAdd: (record) {
+            setState(() {
+              records.add(record);
+            });
+          },
+          onEdit: (index, updatedRecord) {
+            setState(() {
+              records[index] = updatedRecord;
+            });
+          },
+          onDelete: (index) {
+            setState(() {
+              records.removeAt(index);
+            });
+          },
+        )
     : selectedIndex != 0
     ? Center(
         child: Text(

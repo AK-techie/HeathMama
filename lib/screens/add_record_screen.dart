@@ -1,7 +1,12 @@
 import 'package:flutter/material.dart';
 
 class AddRecordScreen extends StatefulWidget {
-  const AddRecordScreen({super.key});
+  final Map<String, String>? record;
+
+const AddRecordScreen({
+  super.key,
+  this.record,
+});
 
   @override
   State<AddRecordScreen> createState() =>
@@ -16,12 +21,30 @@ class _AddRecordScreenState extends State<AddRecordScreen> {
   String notes = '';
 
   DateTime date = DateTime.now();
+  @override
+void initState() {
+  super.initState();
+
+  if (widget.record != null) {
+    final parts = widget.record!['date']!.split('/');
+
+    date = DateTime(
+      int.parse(parts[2]),
+      int.parse(parts[1]),
+      int.parse(parts[0]),
+    );
+  }
+}
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Add Health Record'),
+        title: Text(
+  widget.record == null
+      ? 'Add Health Record'
+      : 'Edit Health Record',
+),
         backgroundColor: Colors.teal,
         foregroundColor: Colors.white,
       ),
@@ -35,6 +58,7 @@ class _AddRecordScreenState extends State<AddRecordScreen> {
           child: Column(
             children: [
               TextFormField(
+                initialValue: widget.record?['title'],
                 decoration: const InputDecoration(
                   labelText: 'Record Title',
                   border: OutlineInputBorder(),
@@ -51,6 +75,7 @@ class _AddRecordScreenState extends State<AddRecordScreen> {
               const SizedBox(height: 20),
 
               TextFormField(
+                initialValue: widget.record?['category'],
                 decoration: const InputDecoration(
                   labelText: 'Category',
                   border: OutlineInputBorder(),
@@ -67,6 +92,7 @@ class _AddRecordScreenState extends State<AddRecordScreen> {
               const SizedBox(height: 20),
 
               TextFormField(
+                initialValue: widget.record?['notes'],
                 maxLines: 4,
                 decoration: const InputDecoration(
                   labelText: 'Medical Notes',
@@ -124,7 +150,7 @@ class _AddRecordScreenState extends State<AddRecordScreen> {
             ],
           ),
         ),
-      ),
+      ),  
     );
   }
 }
