@@ -9,6 +9,7 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   int selectedIndex = 0;
+  final List<Map<String, String>> records = [];
 
   @override
   Widget build(BuildContext context) {
@@ -55,7 +56,14 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
 
       body: selectedIndex != 0
-      ? const RecordsScreen()
+      ? RecordsScreen(
+    records: records,
+    onAdd: (record) {
+      setState(() {
+        records.add(record);
+      });
+    },
+  )
     : selectedIndex != 0
     ? Center(
         child: Text(
