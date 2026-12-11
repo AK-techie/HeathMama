@@ -1,3 +1,6 @@
+import '../widgets/dashboard_card.dart';
+import 'add_record_screen.dart';
+
 import 'package:flutter/material.dart';
 
 import 'appointments_screen.dart';
@@ -140,55 +143,58 @@ class _HomeScreenState extends State<HomeScreen> {
 
                   const SizedBox(height: 15),
 
-                  Card(
-                    child: ListTile(
-                      leading: const Icon(
-                        Icons.medical_services,
-                        color: Colors.teal,
-                      ),
-                      title: const Text('Health Records'),
-                      subtitle: const Text('View your medical records'),
-                      trailing: const Icon(Icons.arrow_forward_ios),
-                      onTap: () {},
-                    ),
+                  DashboardCard(
+                    title: 'Health Records',
+                    subtitle: '${records.length} saved health records',
+                    icon: Icons.medical_services,
+                    onTap: () {
+                      setState(() {
+                        selectedIndex = 1;
+                      });
+                    },
                   ),
 
-                  Card(
-                    child: ListTile(
-                      leading: const Icon(Icons.add_circle, color: Colors.teal),
-                      title: const Text('Add Health Record'),
-                      trailing: const Icon(Icons.arrow_forward_ios),
-                      onTap: () {},
-                    ),
-                  ),
+                  DashboardCard(
+                    title: 'Add Health Record',
+                    subtitle: 'Create a new health record',
+                    icon: Icons.add_circle,
+                    onTap: () async {
+                      final record = await Navigator.push<Map<String, String>>(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => const AddRecordScreen(),
+                        ),
+                      );
 
-                  Card(
-                    child: ListTile(
-                      leading: const Icon(
-                        Icons.calendar_today,
-                        color: Colors.teal,
-                      ),
-                      title: const Text('Appointments'),
-                      trailing: const Icon(Icons.arrow_forward_ios),
-                      onTap: () {
+                      if (record != null && mounted) {
                         setState(() {
-                          selectedIndex = 2;
+                          records.add(record);
+                          selectedIndex = 1;
                         });
-                      },
-                    ),
+                      }
+                    },
                   ),
 
-                  Card(
-                    child: ListTile(
-                      leading: const Icon(Icons.person, color: Colors.teal),
-                      title: const Text('My Profile'),
-                      trailing: const Icon(Icons.arrow_forward_ios),
-                      onTap: () {
-                        setState(() {
-                          selectedIndex = 3;
-                        });
-                      },
-                    ),
+                  DashboardCard(
+                    title: 'Appointments',
+                    subtitle: '${appointmentList.length} saved appointments',
+                    icon: Icons.calendar_today,
+                    onTap: () {
+                      setState(() {
+                        selectedIndex = 2;
+                      });
+                    },
+                  ),
+
+                  DashboardCard(
+                    title: 'My Profile',
+                    subtitle: 'View your account information',
+                    icon: Icons.person,
+                    onTap: () {
+                      setState(() {
+                        selectedIndex = 3;
+                      });
+                    },
                   ),
                 ],
               ),
