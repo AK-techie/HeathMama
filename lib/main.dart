@@ -1,12 +1,26 @@
 import 'package:flutter/material.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'firebase_options.dart';
 import 'screens/login_screen.dart';
+import 'screens/home_screen.dart';
 
-void main() {
-  runApp(const MyApp());
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  await Firebase.initializeApp(
+    options: DefaultFirebaseOptions.currentPlatform,
+  );
+
+  final user = await FirebaseAuth.instance.authStateChanges().first;
+
+  runApp(MyApp(email: user?.email));
 }
 
 class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+  final String? email;
+
+  const MyApp({super.key, this.email});
 
   @override
   Widget build(BuildContext context) {
@@ -14,10 +28,14 @@ class MyApp extends StatelessWidget {
       title: 'HeathMama',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
-        colorSchemeSeed: Colors.teal,
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: Colors.teal,
+        ),
         useMaterial3: true,
       ),
-      home: const WelcomeScreen(),
+      home: email == null
+          ? const WelcomeScreen()
+          : HomeScreen(email: email!),
     );
   }
 }
@@ -37,46 +55,36 @@ class WelcomeScreen extends StatelessWidget {
             children: [
               const Icon(
                 Icons.favorite,
-                size: 100,
                 color: Colors.teal,
+                size: 100,
               ),
-
               const SizedBox(height: 20),
-
               const Text(
                 'HeathMama',
                 style: TextStyle(
-                  fontSize: 36,
+                  fontSize: 32,
                   fontWeight: FontWeight.bold,
-                  color: Colors.teal,
                 ),
               ),
-
               const SizedBox(height: 10),
-
               const Text(
-                'Your health, all in one place.',
+                'Manage your personal health',
                 textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 16,
-                  color: Colors.grey,
-                ),
               ),
-
-              const SizedBox(height: 40),
-
+              const SizedBox(height: 35),
               ElevatedButton(
                 onPressed: () {
-  Navigator.push(
-    context,
-    MaterialPageRoute(
-      builder: (context) => const LoginScreen(),    ),
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => const LoginScreen(),
+                    ),
                   );
                 },
                 style: ElevatedButton.styleFrom(
                   backgroundColor: Colors.teal,
                   foregroundColor: Colors.white,
-                  minimumSize: const Size(230, 50),
+                  minimumSize: const Size(double.infinity, 50),
                 ),
                 child: const Text('Get Started'),
               ),

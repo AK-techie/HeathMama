@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "263192796717",
+    "project_id": "healthmama-72a3d",
+    "storage_bucket": "healthmama-72a3d.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:263192796717:android:d527ac2d81a52b9099a2a4",
+        "android_client_info": {
+          "package_name": "com.example.healthmama"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBhyEGIT8rl4alwCBZQ40MKfJRvOKxZjFo"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
