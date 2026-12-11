@@ -1,11 +1,14 @@
-import 'appointments_screen.dart';
-
 import 'package:flutter/material.dart';
 
+import 'appointments_screen.dart';
+import 'login_screen.dart';
+import 'profile_screen.dart';
 import 'records_screen.dart';
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key});
+  const HomeScreen({super.key, required this.email});
+
+  final String email;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -79,7 +82,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 });
               },
             )
-          : selectedIndex != 0
+          : selectedIndex == 1
           ? RecordsScreen(
               records: records,
 
@@ -101,17 +104,17 @@ class _HomeScreenState extends State<HomeScreen> {
                 });
               },
             )
-          : selectedIndex != 0
-          ? Center(
-              child: Text(
-                [
-                  'Home',
-                  'Health Records',
-                  'Appointments',
-                  'My Profile',
-                ][selectedIndex],
-                style: const TextStyle(fontSize: 24),
-              ),
+          : selectedIndex == 3
+          ? ProfileScreen(
+              email: widget.email,
+              recordCount: records.length,
+              appointmentCount: appointmentList.length,
+              onLogout: () {
+                Navigator.pushReplacement(
+                  context,
+                  MaterialPageRoute(builder: (context) => const LoginScreen()),
+                );
+              },
             )
           : Padding(
               padding: const EdgeInsets.all(20),
@@ -180,7 +183,11 @@ class _HomeScreenState extends State<HomeScreen> {
                       leading: const Icon(Icons.person, color: Colors.teal),
                       title: const Text('My Profile'),
                       trailing: const Icon(Icons.arrow_forward_ios),
-                      onTap: () {},
+                      onTap: () {
+                        setState(() {
+                          selectedIndex = 3;
+                        });
+                      },
                     ),
                   ),
                 ],
