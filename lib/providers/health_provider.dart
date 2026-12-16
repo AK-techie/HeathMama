@@ -1,183 +1,240 @@
 import 'dart:async';
+
 import 'package:flutter/foundation.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:sqflite/sqflite.dart';
+
+import '../data/health_cloud.dart';
+import '../data/local_store.dart';
 
 class HealthProvider extends ChangeNotifier {
-  final String userId;
+  HealthProvider({
+    this.directory,
+    this.factory,
+    this.cloud,
+    this.autoSync = true,
+  });
+
+  final String? directory;
+  final DatabaseFactory? factory;
+  final HealthCloud? cloud;
+  final bool autoSync;
+  final _store = LocalStore();
+  Map<String, HealthItem> _items = {};
+  final conflicts = <String, HealthItem>{};
+  Future<void> _writes = Future.value();
+  late final Future<void> closed;
+  Timer? _retry;
+  bool _disposed = false;
+  bool _retryNeeded = false;
+  bool syncing = false;
+  String? syncError;
+  DateTime? lastSync;
+  bool get usesSqlite => _store.usesSqlite;
+  int get pending => _items.values.where((item) => item.pending).length;
 
   List<Map<String, String>> records = [];
   List<Map<String, String>> appointments = [];
-
-  late final CollectionReference<Map<String, dynamic>> recordCollection;
-  late final CollectionReference<Map<String, dynamic>> appointmentCollection;
-
-  late final StreamSubscription recordSubscription;
-  late final StreamSubscription appointmentSubscription;
-
-  bool recordsLoading = true;
-  bool appointmentsLoading = true;
-  bool recordsFromCache = true;
-  bool appointmentsFromCache = true;
-  bool recordsPending = false;
-  bool appointmentsPending = false;
-  bool disposed = false;
-
-  int pendingWrites = 0;
+  bool isReady = false;
+  bool isLoading = false;
   String? errorMessage;
 
-  HealthProvider(this.userId) {
-    final user = FirebaseFirestore.instance
-        .collection('users')
-        .doc(userId);
-
-    recordCollection = user.collection('records');
-    appointmentCollection = user.collection('appointments');
-
-    loadRecords();
-    loadAppointments();
+  String get storageStatus {
+    if (errorMessage != null) return 'Storage error';
+    if (isLoading) return 'Loading data';
+    if (cloud == null) return 'Saved on this device';
+    if (conflicts.isNotEmpty) return 'Sync conflict · Review in Profile';
+    if (syncing) return 'Syncing · $pending pending';
+    if (syncError != null) return '$syncError · $pending pending';
+    if (pending > 0) return 'Saved locally · $pending pending';
+    return lastSync == null ? 'Saved on this device' : 'Synced with Firebase';
   }
 
-  bool get isLoading =>
-      recordsLoading || appointmentsLoading;
-
-  String get syncStatus {
-    if (errorMessage != null) {
-      return 'Sync error';
-    }
-
-    if (isLoading) {
-      return 'Loading data';
-    }
-
-    if (pendingWrites > 0 ||
-        recordsPending ||
-        appointmentsPending) {
-      return 'Pending sync';
-    }
-
-    if (recordsFromCache || appointmentsFromCache) {
-      return 'Showing cached data';
-    }
-
-    return 'Synced';
-  }
-
-  List<Map<String, String>> convertData(
-      QuerySnapshot<Map<String, dynamic>> snapshot) {
-    return snapshot.docs.map((doc) {
-      return {
-        ...doc.data().map(
-          (key, value) => MapEntry(key, value.toString()),
-        ),
-        'id': doc.id,
-      };
-    }).toList();
-  }
-
-  void loadRecords() {
-    recordSubscription = recordCollection
-        .snapshots(includeMetadataChanges: true)
-        .listen((snapshot) {
-      records = convertData(snapshot);
-      recordsLoading = false;
-      recordsFromCache = snapshot.metadata.isFromCache;
-      recordsPending = snapshot.metadata.hasPendingWrites;
-      refresh();
-    }, onError: (Object error) {
-      recordsLoading = false;
-      errorMessage = 'Unable to load health records';
-      refresh();
-    });
-  }
-
-  void loadAppointments() {
-    appointmentSubscription = appointmentCollection
-        .snapshots(includeMetadataChanges: true)
-        .listen((snapshot) {
-      appointments = convertData(snapshot);
-      appointmentsLoading = false;
-      appointmentsFromCache = snapshot.metadata.isFromCache;
-      appointmentsPending = snapshot.metadata.hasPendingWrites;
-      refresh();
-    }, onError: (Object error) {
-      appointmentsLoading = false;
-      errorMessage = 'Unable to load appointments';
-      refresh();
-    });
-  }
-
-  Map<String, String> cleanData(Map<String, String> data) {
-    return Map<String, String>.from(data)..remove('id');
-  }
-
-  Future<void> saveChange(
-      Future<void> Function() operation) async {
-    pendingWrites++;
+  Future<void> load() async {
+    if (isLoading || isReady) return;
+    isLoading = true;
     errorMessage = null;
-    refresh();
-
+    _refresh();
     try {
-      await operation();
-    } catch (e) {
-      errorMessage = 'Unable to save changes';
+      _items = await _store.open(directory, factory);
+      _rebuild();
+      isReady = true;
+    } catch (_) {
+      errorMessage = 'Unable to open health data on this device';
     } finally {
-      pendingWrites--;
-      refresh();
+      isLoading = false;
+      _refresh();
+    }
+    if (isReady && autoSync && cloud != null && !_disposed) {
+      _retry = Timer.periodic(const Duration(seconds: 30), (_) {
+        if (syncError != null || pending > conflicts.length) unawaited(sync());
+      });
+      unawaited(sync());
     }
   }
 
-  Future<void> addRecord(Map<String, String> record) {
-    return saveChange(() async {
-      await recordCollection.add(cleanData(record));
-    });
+  void _rebuild() {
+    List<Map<String, String>> entries(String kind) => [
+      for (final item in _items.values)
+        if (item.kind == kind && item.data != null)
+          {...item.data!, 'id': item.id},
+    ];
+    records = entries('records');
+    appointments = entries('appointments');
   }
 
-  Future<void> updateRecord(
-      String id, Map<String, String> record) {
-    return saveChange(() async {
-      await recordCollection.doc(id).update(cleanData(record));
-    });
+  // Serialize only local work. Network calls never block dashboard edits.
+  Future<void> _queue(Future<void> Function() action) {
+    final result = _writes.then((_) => action());
+    _writes = result.catchError((Object _) {});
+    return result;
   }
 
-  Future<void> deleteRecord(String id) {
-    return saveChange(() async {
-      await recordCollection.doc(id).delete();
-    });
+  Future<void> _save(HealthItem item) async {
+    await _store.save(item);
+    _items[item.key] = item;
+    _rebuild();
+    _refresh();
   }
 
-  Future<void> addAppointment(
-      Map<String, String> appointment) {
-    return saveChange(() async {
-      await appointmentCollection.add(cleanData(appointment));
-    });
-  }
-
-  Future<void> updateAppointment(
-      String id, Map<String, String> appointment) {
-    return saveChange(() async {
-      await appointmentCollection
-          .doc(id)
-          .update(cleanData(appointment));
-    });
-  }
-
-  Future<void> deleteAppointment(String id) {
-    return saveChange(() async {
-      await appointmentCollection.doc(id).delete();
-    });
-  }
-
-  void refresh() {
-    if (!disposed) {
-      notifyListeners();
+  Future<void> _edit(String kind, String? id, Map<String, String>? data) async {
+    try {
+      await _queue(() async {
+        final old = _items['$kind/$id'];
+        if (id != null && old?.data == null) {
+          throw StateError('Entry no longer exists');
+        }
+        errorMessage = null;
+        await _save(
+          HealthItem(
+            kind,
+            id ?? newId(),
+            data == null ? null : ({...?old?.data, ...data}..remove('id')),
+            base: old?.base,
+          ),
+        );
+      });
+      if (autoSync) unawaited(sync());
+    } catch (_) {
+      errorMessage = 'Unable to save changes on this device';
+      _refresh();
     }
+  }
+
+  Future<void> addRecord(Map<String, String> data) =>
+      _edit('records', null, data);
+  Future<void> updateRecord(String id, Map<String, String> data) =>
+      _edit('records', id, data);
+  Future<void> deleteRecord(String id) => _edit('records', id, null);
+  Future<void> addAppointment(Map<String, String> data) =>
+      _edit('appointments', null, data);
+  Future<void> updateAppointment(String id, Map<String, String> data) =>
+      _edit('appointments', id, data);
+  Future<void> deleteAppointment(String id) => _edit('appointments', id, null);
+
+  Future<void> sync() async {
+    final remote = cloud;
+    if (!isReady || remote == null || _disposed) return;
+    if (syncing) {
+      _retryNeeded = true;
+      return;
+    }
+    syncing = true;
+    syncError = null;
+    _refresh();
+    const limit = Duration(seconds: 20);
+    try {
+      final uid = await remote.connect().timeout(limit);
+      if (_disposed) return;
+      await _queue(() => _store.bind(uid));
+      if (_store.owner != uid) {
+        syncError = 'Sync paused · Account changed';
+        return;
+      }
+      final changes = _items.values.where((i) => i.pending).toList();
+      for (final sent in changes) {
+        if (_disposed) return;
+        if (conflicts.containsKey(sent.key)) continue;
+        try {
+          final result = await remote.push(sent).timeout(limit);
+          if (_disposed) return;
+          await _queue(() async {
+            final current = _items[sent.key]!;
+            if (result.revision == sent.revision) {
+              // An edit made during upload stays pending.
+              await _save(current.withBase(sent.revision));
+            } else {
+              conflicts[sent.key] = result;
+            }
+          });
+        } on TimeoutException {
+          rethrow;
+        } catch (_) {
+          syncError = 'Sync failed';
+        }
+      }
+      if (lastSync == null || changes.isEmpty || conflicts.isNotEmpty) {
+        final incoming = await remote.fetch().timeout(limit);
+        if (_disposed) return;
+        await _queue(() async {
+          for (final item in incoming) {
+            final current = _items[item.key];
+            if (current?.pending == true) {
+              if (conflicts.containsKey(item.key)) conflicts[item.key] = item;
+            } else if (current?.revision != item.revision) {
+              await _save(item);
+            }
+          }
+        });
+      }
+      if (syncError == null && conflicts.isEmpty) lastSync = DateTime.now();
+    } catch (_) {
+      syncError = 'Offline or sync failed';
+    } finally {
+      syncing = false;
+      _refresh();
+      if (_retryNeeded && syncError == null) unawaited(sync());
+      _retryNeeded = false;
+    }
+  }
+
+  HealthItem localVersion(String key) => _items[key]!;
+
+  Future<void> resolve(String key, {required bool useDevice}) async {
+    if (syncing) return;
+    try {
+      await _queue(() async {
+        final remote = conflicts[key]!;
+        final local = _items[key]!;
+        await _save(
+          useDevice
+              ? HealthItem(
+                  local.kind,
+                  local.id,
+                  local.data,
+                  base: remote.revision,
+                )
+              : remote,
+        );
+        conflicts.remove(key);
+        errorMessage = null;
+        _refresh();
+      });
+      if (autoSync) unawaited(sync());
+    } catch (_) {
+      errorMessage = 'Unable to save changes on this device';
+      _refresh();
+    }
+  }
+
+  void _refresh() {
+    if (!_disposed) notifyListeners();
   }
 
   @override
   void dispose() {
-    disposed = true;
-    recordSubscription.cancel();
-    appointmentSubscription.cancel();
+    _disposed = true;
+    _retry?.cancel();
+    closed = _writes.then((_) => _store.close());
     super.dispose();
   }
 }
